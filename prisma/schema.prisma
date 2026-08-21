@@ -1,0 +1,208 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+enum Interval {
+  month
+  year
+}
+
+enum SubStatus {
+  active
+  canceled
+  past_due
+  trialing
+}
+
+enum LessonKind {
+  VIDEO
+  PDF
+  AUDIO
+}
+
+model User {
+  id           String         @id @default(cuid())
+  name         String         @unique
+  email        String         @unique
+  passwordHash String
+  role         Role           @default(MEMBER)
+  createdAt    DateTime       @default(now())
+  subscriptions    Subscription[]
+  progress         Progress[]
+  comments         Comment[]
+  communityPosts   CommunityPost[]
+  communityReplies CommunityReply[]
+  prayerMarks      PrayerMark[]
+  communityLikes   CommunityLike[]
+}
+
+model Plan {
+  id          String         @id @default(cuid())
+  name        String
+  slug        String         @unique
+  description String
+  priceCents  Int
+  interval    Interval
+  active      Boolean        @default(true)
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id               String    @id @default(cuid())
+  userId           String
+  planId           String
+  status           SubStatus @default(active)
+  currentPeriodEnd DateTime
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan             Plan      @relation(fields: [planId], references: [id])
+
+  @@index([userId])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  sortOrder Int      @default(0)
+  courses   Course[]
+}
+
+model Course {
+  id           String    @id @default(cuid())
+  title        String
+  slug         String    @unique
+  synopsis     String
+  thumbnailUrl String
+  backdropUrl  String
+  categoryId   String
+  published    Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  category     Category  @relation(fields: [categoryId], references: [id])
+  lessons      Lesson[]
+
+  @@index([categoryId])
+}
+
+model Lesson {
+  id              String     @id @default(cuid())
+  courseId        String
+  title           String
+  description     String
+  sortOrder       Int        @default(0)
+  kind            LessonKind
+  fileUrl         String
+  durationSeconds Int?
+  published       Boolean    @default(true)
+  course          Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progress        Progress[]
+  comments        Comment[]
+
+  @@index([courseId])
+}
+
+model Progress {
+  id              String   @id @default(cuid())
+  userId          String
+  lessonId        String
+  positionSeconds Int      @default(0)
+  completed       Boolean  @default(false)
+  updatedAt       DateTime @updatedAt
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson          Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  lessonId  String
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId])
+}
+
+enum CommunityTab {
+  FEED
+  PRAYER
+  STUDY
+  ROOM
+  TESTIMONY
+  QUESTION
+}
+
+model CommunityPost {
+  id        String        @id @default(cuid())
+  userId    String
+  tab       CommunityTab
+  room      String?
+  anonymous Boolean       @default(false)
+  body      String
+  createdAt DateTime      @default(now())
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replies   CommunityReply[]
+  prayers   PrayerMark[]
+
+  @@index([tab, createdAt])
+  @@index([room])
+}
+
+model CommunityReply {
+  id        String           @id @default(cuid())
+  postId    String
+  userId    String
+  parentId  String?
+  anonymous Boolean          @default(false)
+  body      String
+  createdAt DateTime         @default(now())
+  post      CommunityPost    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent    CommunityReply?  @relation("ReplyThread", fields: [parentId], references: [id], onDelete: Cascade)
+  children  CommunityReply[] @relation("ReplyThread")
+
+  @@index([postId])
+  @@index([parentId])
+}
+
+enum LikeKind {
+  POST
+  REPLY
+}
+
+model CommunityLike {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      LikeKind
+  targetId  String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, targetId])
+  @@index([kind, targetId])
+}
+
+model PrayerMark {
+  id        String        @id @default(cuid())
+  postId    String
+  userId    String
+  createdAt DateTime      @default(now())
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
